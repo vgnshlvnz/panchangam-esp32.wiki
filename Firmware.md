@@ -9,7 +9,7 @@ The panchangam calculation is `core/panchangam.c`, the same code the host tests
 exercise. Run the [host tests](Host-build-and-tests) first; nothing should be
 flashed until they pass.
 
-See [Slack setup](Slack-setup) for creating the webhook.
+See [Slack setup](Slack-setup) for creating the webhook and [X setup](X-setup) for X posting.
 
 ## Prerequisites
 
@@ -80,8 +80,13 @@ busy, close any running `idf.py monitor`.
   library is not thread-safe.
 - The wait loop sleeps in chunks of at most 60 s so a clock correction from
   SNTP is picked up.
-- The post is a JSON body with `text` containing vara, sunrise/sunset, each
-  anga's index and times, and the three inauspicious periods.
+- The Slack post contains the vara name, sunrise/sunset, each anga's name and
+  times, and the three inauspicious periods. After it, the firmware posts a
+  shorter text to X if credentials are set (see [X setup](X-setup)).
+- A serial console (`panch>` prompt on the board's UART, 115200 baud) accepts
+  `x_set_client_id`, `x_set_secret`, `x_set_refresh`, `x_status`, `x_clear` and
+  `x_cycle`. The console runs in its own task; Swiss Ephemeris calls stay in the
+  calc task.
 
 ## Testing without waiting until morning
 

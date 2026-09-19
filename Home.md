@@ -1,7 +1,7 @@
 # panchangam-esp32 wiki
 
 A C port of a Python panchangam calculator, running on an ESP32-S3 and posting
-the daily panchangam to Slack.
+the daily panchangam to Slack and, optionally, X.
 
 ## Pages
 
@@ -9,6 +9,7 @@ the daily panchangam to Slack.
 - [C API usage](C-API-usage) : call the core from your own code
 - [Firmware](Firmware) : configure, build and flash the ESP32-S3
 - [Slack setup](Slack-setup) : create the webhook and put it into the firmware
+- [X setup](X-setup) : seed the OAuth 2.0 credentials and test X posting
 - [Regenerating the reference data](Regenerating-reference-data) : rebuild `reference.json` from Python
 
 ## Background
