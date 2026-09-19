@@ -48,10 +48,14 @@ PSRAM, certificate bundle for TLS).
 
 ## Build, flash, monitor
 
-Build status: `idf.py build` was run with ESP-IDF v5.5 for `esp32s3` and
-completes with no warnings. The image is about 1.3 MB (`0x155c10` bytes) in a
-4 MB app partition, so roughly 67% of the partition is free. The firmware has
-not yet been flashed to or run on hardware, so the steps below `build` are untested.
+Status: built with ESP-IDF v5.5 for `esp32s3` with no warnings (image about
+1.3 MB, `0x14d800` bytes, roughly 67% of the 4 MB app partition free), flashed
+to an ESP32-S3 with 8 MB octal PSRAM, and run. On that board it connected to
+Wi-Fi, synced time over SNTP, computed the day and posted to Slack
+(`Slack HTTP 200`), then scheduled the next post. Sunrise, sunset, tithi and
+nakshatra in the posted message matched the Python reference for Kuala Lumpur;
+yoga, karana and the inauspicious periods were not compared on the board (the
+host tests cover them). The daily 05:30/06:00 post itself has not been observed yet.
 
 ```sh
 idf.py build
@@ -59,7 +63,15 @@ idf.py -p /dev/ttyACM0 flash monitor
 ```
 
 Use your board's serial port. On boot the log shows the Wi-Fi connection,
-`time synced`, then `next post in N s`.
+`time synced`, then `next post in N s`. With **Post once right after time sync**
+on, the message text and `Slack HTTP 200` appear first; computing the day takes
+about 10 to 12 seconds on the chip.
+
+If the port is not readable, add yourself to the `dialout` group
+(`sudo usermod -aG dialout $USER`, then log in again). A one-off
+`sudo chmod a+rw /dev/ttyACM0` works too, but the permission reverts whenever
+the board re-enumerates (after a flash or unplug). If flashing says the port is
+busy, close any running `idf.py monitor`.
 
 ## How it behaves
 
@@ -77,6 +89,12 @@ Enable **Post once right after time sync** in menuconfig, rebuild, flash, and
 watch the monitor and your Slack channel. Turn it off again afterwards.
 
 ## Troubleshooting
+
+- **Boot loop, log stops after `spi_flash: flash io: dio`, reset reason
+  `RTCWDT_RTC_RST`:** Swiss Ephemeris built with thread-local storage. It makes a
+  ~300 KB TLS segment that FreeRTOS copies onto every task's stack and exhausts
+  RAM. The `swisseph` component defines `TLSOFF` to prevent this; it is safe
+  because all `swe_*` calls run in the single `calc` task. Do not remove it.
 
 - **Nothing posts:** the log will say `waiting for SNTP sync; not posting` if
   the clock is not set. Check Wi-Fi credentials and that `pool.ntp.org` is reachable.
