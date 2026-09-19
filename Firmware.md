@@ -35,8 +35,9 @@ Open **Panchangam Configuration**:
 |---|---|---|
 | Wi-Fi SSID / password | empty | |
 | Slack Incoming Webhook URL | empty | A secret. `sdkconfig` is gitignored |
+| X OAuth 1.0a API key / secret, access token / secret | empty | Secrets. All four needed for X; see [X setup](X-setup) |
 | Daily post hour / minute (MYT) | 05:30 | |
-| Post once right after time sync | off | Turn on to test connectivity |
+| Post once right after time sync | off | Turn on to test connectivity. Posts to Slack and X on every boot |
 | Latitude / longitude (millidegrees) | 3141 / 101686 | Kuala Lumpur. A firmware choice; the Python core has no default location |
 | Elevation (m) | 56 | Changes sunrise by a few seconds |
 
@@ -83,15 +84,14 @@ busy, close any running `idf.py monitor`.
 - The Slack post contains the vara name, sunrise/sunset, each anga's name and
   times, and the three inauspicious periods. After it, the firmware posts a
   shorter text to X if credentials are set (see [X setup](X-setup)).
-- A serial console (`panch>` prompt on the board's UART, 115200 baud) accepts
-  `x_set_client_id`, `x_set_secret`, `x_set_refresh`, `x_status`, `x_clear` and
-  `x_cycle`. The console runs in its own task; Swiss Ephemeris calls stay in the
-  calc task.
+- X failures are handled after Slack has posted (401 alert, one retry, duplicate skip); see [X setup](X-setup).
 
 ## Testing without waiting until morning
 
 Enable **Post once right after time sync** in menuconfig, rebuild, flash, and
-watch the monitor and your Slack channel. Turn it off again afterwards.
+watch the monitor and your Slack channel. It also posts to X if credentials are
+set, and X rejects a repeat of the same text on one day as a duplicate. Turn it
+off again afterwards.
 
 ## Troubleshooting
 
@@ -104,4 +104,5 @@ watch the monitor and your Slack channel. Turn it off again afterwards.
 - **Nothing posts:** the log will say `waiting for SNTP sync; not posting` if
   the clock is not set. Check Wi-Fi credentials and that `pool.ntp.org` is reachable.
 - **`Slack HTTP` not 200:** check the webhook URL.
+- **X errors:** see the troubleshooting section of [X setup](X-setup).
 - **Wrong sunrise:** check latitude, longitude and elevation. Millidegrees are easy to get wrong.

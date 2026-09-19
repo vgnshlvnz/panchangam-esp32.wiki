@@ -1,74 +1,64 @@
 # X (Twitter) setup
 
-The firmware can post the day's panchangam to X after the Slack post. It uses
-OAuth 2.0 with a refresh token (a confidential client). The credentials live in
-the board's flash (NVS), set from the serial console; they are never in the
-repository or in `sdkconfig`.
+The firmware posts the day's panchangam to X right after the Slack post. It
+signs each request with **OAuth 1.0a** user-context credentials that you set in
+menuconfig. They end up in the flashed image via the gitignored `sdkconfig`;
+they are never in the repository.
 
-Status: the formatter, the host tests and the firmware build are done, and the
-board boots with the console working and skips X cleanly when no credentials are
-set. The live refresh-and-post cycle against the X API has **not** been run yet;
-this page describes what the code does, not a verified end-to-end run.
+Status: verified on the board. It posted a real tweet (`HTTP 201`, tweet id
+logged). The bad-token 401 Slack alert has not been exercised yet.
+
+## Why OAuth 1.0a
+
+`POST /2/tweets` rejects OAuth 2.0 application-only (bearer) tokens with
+`403 Unsupported Authentication`. A long-lived credential that works for a daily
+post is the OAuth 1.0a set below. (An OAuth 2.0 user-context token also works
+but expires after about 2 hours.)
 
 ## What you need
 
-An X developer app that is a **confidential client** (it has a client secret),
-with OAuth 2.0 enabled and these scopes: `tweet.read`, `tweet.write`,
-`users.read`, `offline.access` (the last one is what makes a refresh token
-possible). Your API plan must allow posting.
+In the X developer portal, for your app:
 
-You need three values:
+1. Set **User authentication settings** to **Read and write**.
+2. Generate the **API key and secret** and the **access token and secret**.
+   Generate them *after* setting Read and write, or the tokens stay read-only.
 
-| Value | What it is |
-|---|---|
-| client id | The app's OAuth 2.0 client ID |
-| client secret | The app's OAuth 2.0 client secret |
-| refresh token | Obtained once by authorising the app for your account (authorization-code flow with PKCE). Keep the newest one. |
-
-Getting the first refresh token is done outside the firmware, with X's OAuth 2.0
-authorisation-code flow.
-
-## Seed the credentials
-
-Open the serial console (the board's USB-serial port, 115200 baud):
+## Configure
 
 ```sh
 cd firmware
-idf.py -p /dev/ttyACM0 monitor
+idf.py menuconfig   # Panchangam Configuration
 ```
 
-At the `panch>` prompt:
+| Option | Notes |
+|---|---|
+| X OAuth 1.0a API key (consumer key) | Secret |
+| X OAuth 1.0a API secret (consumer secret) | Secret |
+| X OAuth 1.0a access token | Secret |
+| X OAuth 1.0a access token secret | Secret |
 
-```
-x_set_client_id <client id>
-x_set_secret <client secret>
-x_set_refresh <refresh token>
-x_status
-```
-
-`x_status` shows which values are set and their lengths, never the values.
-The console echoes what you type, so do this on a private machine. Other
-commands: `x_clear` (erase all three), `help`.
-
-Note: `/dev/ttyACM0` on this board is a USB-serial bridge to UART0, not the
-chip's native USB port, so the console runs on UART.
+All four must be set, otherwise X is skipped with a log line and Slack still
+posts. `sdkconfig` is gitignored; `sdkconfig.defaults` holds empty placeholders.
+`X_OAUTH2_CLIENT_ID` and `X_OAUTH2_CLIENT_SECRET` also exist but are unused.
 
 ## What happens each day
 
-After the Slack post, once a day:
+After the Slack post, X can never block or delay it:
 
-1. **Refresh:** `POST https://api.x.com/2/oauth2/token` with `grant_type=refresh_token` and HTTP Basic auth (client id and secret).
-2. **Persist:** X rotates the refresh token on every use. The new one is written to NVS and committed **before** anything else.
-3. **Post:** `POST https://api.x.com/2/tweets` with the new access token.
-
-The access token is never kept; the next day starts with a fresh refresh.
+1. `POST https://api.x.com/2/tweets` with `{"text": "..."}`, an
+   `Authorization: OAuth ...` header (HMAC-SHA1; the JSON body is not signed),
+   and TLS via the ESP-IDF certificate bundle.
+2. The log shows the HTTP status and the tweet id (`tweet posted: HTTP 201, id ...`).
 
 Failure handling:
 
-- **`invalid_grant`** (token rejected): no retry, X is skipped, and a Slack message asks you to re-seed with `x_set_refresh`.
-- **Duplicate content:** logged, not retried.
-- **Any other failure:** at most one retry.
-- **Credentials missing:** X is skipped with a log line; Slack still posts.
+- **401:** no retry. A Slack alert says "X post failed: 401 Unauthorized. The
+  access token may have expired. Update the X_OAUTH1_* credentials." X is
+  skipped until the next day's post.
+- **403 with duplicate content:** logged, not retried.
+- **Anything else (5xx, network):** one retry after 60 seconds, then a Slack
+  alert with the status code.
+- **Credentials missing:** X is skipped with a log line.
 
 ## The text
 
@@ -87,27 +77,14 @@ Times are MYT (UTC+8).
 
 ## Testing without waiting for the schedule
 
-`x_cycle [day_offset]` runs one refresh-then-post cycle now, for today plus
-`day_offset` days, and posts to X only (not Slack):
-
-```
-x_cycle 0     # today's text
-x_cycle 1     # tomorrow's text
-```
-
-Both are real, public posts to the connected account. Use different offsets:
-X rejects an identical text as a duplicate, so posting `x_cycle 0` twice
-exercises the refresh but not the post.
-
-To check that the refresh token survives a reboot: run `x_cycle 0`, reset the
-board, then run `x_cycle 1`. If the second cycle refreshes and posts, the token
-was persisted.
+Enable **Post once right after time sync** in menuconfig, then build and flash.
+This posts to Slack and to X (a real, public post) on every boot, and X rejects
+an identical text on the same day as a duplicate. Turn it off again afterwards.
 
 ## Troubleshooting
 
-- **`X credentials not set in NVS; skipping X`:** run `x_status`, then the missing `x_set_*` command.
-- **`refresh: HTTP 400 error=invalid_grant`:** the refresh token is used up or revoked. Get a new one and run `x_set_refresh`.
-- **Refresh fails with another `error=`:** the log shows X's error text; check the client id and secret.
-- **Tweet HTTP 401 or 403 (not duplicate):** check the app permissions, the `tweet.write` scope and your API plan.
-- **Refresh worked but the response was lost:** X may already have rotated the token, so the stored one is dead. Re-seed with `x_set_refresh`.
-- **Stored in plain text:** NVS is not encrypted (flash encryption is not enabled). Anyone with the board can read the secrets from flash.
+- **`X_OAUTH1_* credentials are not all set; skipping X`:** one of the four values is empty.
+- **HTTP 401:** a credential is wrong or revoked. Regenerate and update menuconfig.
+- **HTTP 403 `Unsupported Authentication`:** the credentials are an OAuth 2.0 app-only token, not the OAuth 1.0a set.
+- **HTTP 403 other:** check that the app has **Read and write** permission and that the access token was generated after that change. Also check your API plan allows posting.
+- **Plain-text storage:** the credentials are in the flashed image and are not encrypted (flash encryption is not enabled). Anyone with the board can read them.
