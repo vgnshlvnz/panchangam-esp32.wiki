@@ -8,6 +8,7 @@ the daily panchangam to Slack.
 - [Host build and tests](Host-build-and-tests) : build the library and check it against the Python reference
 - [C API usage](C-API-usage) : call the core from your own code
 - [Firmware](Firmware) : configure, build and flash the ESP32-S3
+- [Slack setup](Slack-setup) : create the webhook and put it into the firmware
 - [Regenerating the reference data](Regenerating-reference-data) : rebuild `reference.json` from Python
 
 ## Background

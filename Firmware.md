@@ -9,6 +9,8 @@ The panchangam calculation is `core/panchangam.c`, the same code the host tests
 exercise. Run the [host tests](Host-build-and-tests) first; nothing should be
 flashed until they pass.
 
+See [Slack setup](Slack-setup) for creating the webhook.
+
 ## Prerequisites
 
 - ESP-IDF v5.5 installed and exported (`. $IDF_PATH/export.sh`)
