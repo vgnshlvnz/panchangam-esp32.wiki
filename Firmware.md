@@ -23,6 +23,10 @@ idf.py set-target esp32s3
 idf.py menuconfig
 ```
 
+`set-target` regenerates `sdkconfig` (the previous one is kept as
+`sdkconfig.old`), so run it before `menuconfig`, not after, or your Wi-Fi and
+webhook settings will be reset.
+
 Open **Panchangam Configuration**:
 
 | Option | Default | Notes |
@@ -41,6 +45,11 @@ Settings that need no secrets are in `sdkconfig.defaults` (16 MB flash, octal
 PSRAM, certificate bundle for TLS).
 
 ## Build, flash, monitor
+
+Build status: `idf.py build` was run with ESP-IDF v5.5 for `esp32s3` and
+completes with no warnings. The image is about 1.3 MB (`0x155c10` bytes) in a
+4 MB app partition, so roughly 67% of the partition is free. The firmware has
+not yet been flashed to or run on hardware, so the steps below `build` are untested.
 
 ```sh
 idf.py build
